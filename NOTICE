@@ -1,0 +1,29 @@
+HighCastle
+Copyright (C) 2026 the HighCastle authors. Licensed under AGPL-3.0-only (see LICENSE).
+
+Credits and provenance
+
+1. Sandchest (https://github.com/CapSoftware/Sandchest), AGPL-3.0.
+   HighCastle's visual language is adapted from Sandchest: the colour palette values,
+   the pairing of the Jersey 10 pixel display font with Geist Mono, the notched pixel
+   button, the severity "signal bar" and the dashboard page structure (Overview, Scans,
+   Findings, CVEs, Repos, Settings) are re-implemented here in plain CSS and React.
+   Its design ideas also informed the product shape: a threat-model-first reviewer that
+   reports only what it can prove, a skeptic that tries to disprove each finding, and
+   fix prompts with regression tests. No Sandchest source files are copied verbatim.
+   The Sandchest name, logo and artwork are trademarks of Cap Software, Inc. and are not
+   used. HighCastle is licensed AGPL-3.0 in the same spirit, and its source is public.
+   Reference snapshot: https://github.com/CapSoftware/Sandchest (main, Nov 2026).
+
+2. 0security (https://github.com/0sec-labs/0security), MIT OR Apache-2.0.
+   Studied as a reference for scan, SBOM and finding schemas. Nothing is copied yet; the
+   planned foxguard integration (docs/06-reuse-map.md) will ship with its licence header.
+   The enterprise/ directory is separately licensed and is never used.
+
+3. Fly.io Sprites (https://fly.io/sprites), the sandbox every run executes in, and the
+   Sprites connectors (GitHub, OpenRouter) that keep credentials out of the sandbox.
+
+4. Brand artwork was generated for this project with fal.ai models (Recraft v4.1 Pro for
+   the vector logo, Nano Banana Pro for raster pixel art).
+
+Built for Fly.io Hacksgiving 2026. Convex is the backend, Vite and React the frontend.
