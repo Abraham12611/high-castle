@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/img/banner.webp" alt="A pixel-art castle on a hill at night, hooded guards along its walls" width="100%" />
+  <img src="assets/readme/banner.webp" alt="A pixel-art castle on a hill at night, hooded guards along its walls" width="100%" />
 </p>
 
 <h1 align="center">HighCastle</h1>
@@ -35,7 +35,7 @@ HighCastle **executes** the pull request in a hardware-isolated Linux VM that ex
 
 A **rule table in code** decides the verdict from what the Sprite observed. The model writes prose but never picks the verdict.
 
-<p align="center"><img src="docs/img/sprite-box.webp" alt="An isolated glowing cube with a hooded agent and a laptop inside; red arrows bounce off its walls" width="720" /></p>
+<p align="center"><img src="assets/readme/sprite-box.webp" alt="An isolated glowing cube with a hooded agent and a laptop inside; red arrows bounce off its walls" width="720" /></p>
 
 ---
 
@@ -108,7 +108,7 @@ nyx:    The attack path is closed.                          → finding marked F
 
 Model spend was **$0.31** for the pentest, **$0.25** for the patch, and **$0.16** for the re-attack. The fix, [hc-testbed#6](https://github.com/Abraham12611/hc-testbed/pull/6), targets the PR's own branch, so the contributor can merge the fix into their work. Every step ran in its own Sprite, and three Sprites were created and destroyed along the way.
 
-<p align="center"><img src="docs/img/handoff.webp" alt="Two hooded figures pass a glowing scroll across a gap while a third at a gate raises a hand" width="640" /></p>
+<p align="center"><img src="assets/readme/handoff.webp" alt="Two hooded figures pass a glowing scroll across a gap while a third at a gate raises a hand" width="640" /></p>
 
 ---
 
@@ -147,7 +147,7 @@ flowchart LR
 
 Solid arrows run on their own because they only read. Dotted arrows wait in the **Gatehouse** for a person. Anything that writes to your repository always waits.
 
-<p align="center"><img src="docs/img/patch-gold.webp" alt="A cracked clay pot repaired with glowing gold seams" width="520" /></p>
+<p align="center"><img src="assets/readme/patch-gold.webp" alt="A cracked clay pot repaired with glowing gold seams" width="520" /></p>
 
 ---
 
@@ -197,7 +197,7 @@ sequenceDiagram
 
 `runner/trap.cjs` is preloaded into every Node process the PR starts (`NODE_OPTIONS=--require`). It records DNS lookups, socket connects, HTTP requests, `fetch` calls and reads of the canary files. If a canary value shows up in outbound bytes, it records an exfiltration attempt. `curl`, `wget` and `nc` are wrapped by PATH shims. The trap never blocks anything. The Sprite's network policy does the blocking, which the code inside cannot change.
 
-<p align="center"><img src="docs/img/canary.webp" alt="A canary in a small cage holding a key, a shadowy hand reaching toward it" width="560" /></p>
+<p align="center"><img src="assets/readme/canary.webp" alt="A canary in a small cage holding a key, a shadowy hand reaching toward it" width="560" /></p>
 
 ---
 
@@ -205,7 +205,7 @@ sequenceDiagram
 
 `shared/verdict.ts` holds the rule table. The first matching row wins, and `tests/verdict.test.ts` has one test per row.
 
-<p align="center"><img src="docs/img/verdicts.webp" alt="Four wax seals: gold check, orange wrench, red warning, grey question" width="560" /></p>
+<p align="center"><img src="assets/readme/verdicts.webp" alt="Four wax seals: gold check, orange wrench, red warning, grey question" width="560" /></p>
 
 | # | When | Verdict | Goes to |
 |---|---|---|---|
@@ -267,7 +267,6 @@ flowchart TB
 | `shared/roster.ts` | The seven agents: tools, limits, stats, quotes |
 | `shared/verdict.ts` | The verdict rule table |
 | `src/` | The web app |
-| `docs/` | Planning docs: architecture, sitemap, build phases, demo script |
 
 ---
 
@@ -347,8 +346,6 @@ To deploy the frontend, run `vercel deploy --prod` with `VITE_CONVEX_URL` and `V
 - An MCP server, so Claude Code or Cursor can summon an agent
 - Slack connector: Herald posts to your channel
 - Agents that level up with real results
-
-The phased plan is in [`docs/09-build-plan.md`](docs/09-build-plan.md).
 
 ---
 

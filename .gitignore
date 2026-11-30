@@ -10,3 +10,9 @@ base-0security/
 .DS_Store
 
 .vercel
+demo-clone/dist/
+.env*
+
+# Private planning docs
+docs/
+PROGRESS.md

@@ -17,7 +17,7 @@ Credits and provenance
 
 2. 0security (https://github.com/0sec-labs/0security), MIT OR Apache-2.0.
    Studied as a reference for scan, SBOM and finding schemas. Nothing is copied yet; the
-   planned foxguard integration (docs/06-reuse-map.md) will ship with its licence header.
+   planned foxguard integration will ship with its licence header.
    The enterprise/ directory is separately licensed and is never used.
 
 3. Fly.io Sprites (https://fly.io/sprites), the sandbox every run executes in, and the
