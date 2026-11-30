@@ -349,13 +349,6 @@ To deploy the frontend, run `vercel deploy --prod` with `VITE_CONVEX_URL` and `V
 
 ---
 
-## Credits and licences
-
-- **[Sandchest](https://github.com/CapSoftware/Sandchest)** (AGPL-3.0). HighCastle's look and product shape are adapted from it: the palette, the pixel display font with a mono body font, the dashboard structure, and the idea of a skeptic that must disprove findings. No source files were copied. The Sandchest name and artwork are not used. HighCastle is AGPL-3.0 too.
-- **[0security](https://github.com/0sec-labs/0security)** (MIT/Apache-2.0). Reference for finding and SBOM schemas. The foxguard integration is planned.
-- **[Fly.io Sprites](https://fly.io/sprites/)**, **[Convex](https://convex.dev)**, **[Vercel](https://vercel.com)**, **[OpenRouter](https://openrouter.ai)**.
-- Art was generated with **[fal.ai](https://fal.ai)**: Recraft v4.1 Pro for the logo, Nano Banana Pro for the pixel art.
-
 Licensed under **AGPL-3.0-only**. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
 <p align="center"><sub>Only scan code you own or are authorised to test.</sub></p>
