@@ -68,8 +68,8 @@ function sh(cmd, { cwd = REPO, timeoutSec = 300, env = trapEnv() } = {}) {
     code: r.status,
     timedOut: r.error?.code === "ETIMEDOUT" || r.signal === "SIGTERM",
     ms: Date.now() - started,
-    stdout: clip(r.stdout || "", 6000),
-    stderr: clip(r.stderr || "", 4000),
+    stdout: clip(r.stdout || "", 2500),
+    stderr: clip(r.stderr || "", 1500),
   };
 }
 
@@ -209,9 +209,11 @@ const commands = {
     if (!cmd) return out({ ok: true, skipped: true, reason: "No test command found" });
     const r = sh(cmd, { timeoutSec: 300 });
     const text = r.stdout + "\n" + r.stderr;
-    const pass = text.match(/(\d+)\s+(passing|passed|pass\b)/i);
-    const fail = text.match(/(\d+)\s+(failing|failed|fail\b)/i);
-    out({ ok: r.code === 0, passed: pass ? Number(pass[1]) : null, failed: fail ? Number(fail[1]) : null, ...r });
+    const count = (word) => {
+      const a = text.match(new RegExp(`(?:^|\\s)${word}\\s+(\\d+)\\b`, "im")) || text.match(new RegExp(`(\\d+)\\s+${word}(?:ed|ing)?\\b`, "i"));
+      return a ? Number(a[1]) : null;
+    };
+    out({ ok: r.code === 0, passed: count("pass"), failed: count("fail"), ...r });
   },
 
   async observe([allowCsv = ""]) {
@@ -268,7 +270,7 @@ const commands = {
     const req = readStdin();
     const base = gatewayBase("openrouter");
     if (!base) return out({ ok: false, error: "No OpenRouter connector is available to this Sprite" });
-    const url = /\/v1$/.test(base) ? `${base}/chat/completions` : `${base}/api/v1/chat/completions`;
+    const url = /\/v1$/.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
     const started = Date.now();
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-title": "HighCastle" }, body: JSON.stringify(req) });
     const text = await res.text();
