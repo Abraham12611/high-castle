@@ -211,6 +211,20 @@ export const decideHandoff = mutation({
   },
 });
 
+export const retry = mutation({
+  args: { key: v.string(), id: v.id("runs") },
+  handler: async (ctx, { key, id }) => {
+    requireKey(key);
+    const r = await ctx.db.get(id);
+    if (!r) throw new Error("Unknown run");
+    if (!["failed", "timed_out"].includes(r.state)) throw new Error("Only failed runs can be retried.");
+    return createRun(ctx, {
+      repoId: r.repoId, kind: r.kind, trigger: r.trigger, prNumber: r.prNumber, prTitle: r.prTitle, prAuthor: r.prAuthor,
+      headSha: r.headSha, headRef: r.headRef, baseRef: r.baseRef, parentRunId: r.parentRunId, findingId: r.findingId,
+    });
+  },
+});
+
 export const dismissFinding = mutation({
   args: { key: v.string(), id: v.id("findings") },
   handler: async (ctx, { key, id }) => {

@@ -103,17 +103,32 @@ function gatewayBase(provider) {
 async function gatewayFetch(provider, p, init = {}) {
   const base = gatewayBase(provider);
   if (!base) throw new Error(`No ${provider} connector is available to this Sprite`);
-  const res = await fetch(base + p, { ...init, headers: { "content-type": "application/json", accept: "application/json", ...(init.headers || {}) } });
-  const text = await res.text();
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = text;
+  // curl, not Node's fetch: fetch intermittently failed inside Sprites under a network policy.
+  const args = ["-sS", "-L", "--max-time", "60", "--connect-timeout", "15", "-X", init.method || "GET", "-H", "accept: application/json", "-w", "\n__HC_STATUS__%{http_code}"];
+  if (init.body != null) {
+    const f = path.join(STATE, `gw-body-${process.pid}.json`);
+    fs.writeFileSync(f, typeof init.body === "string" ? init.body : JSON.stringify(init.body));
+    args.push("-H", "content-type: application/json", "--data-binary", `@${f}`);
   }
-  return { status: res.status, body };
+  let last = "";
+  // Writes are not idempotent: retrying a POST that succeeded but lost its response duplicates it.
+  const tries = (init.method || "GET") === "GET" ? 3 : 1;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    const r = spawnSync("curl", [...args, base + p], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+    const raw = r.stdout || "";
+    const mark = raw.lastIndexOf("__HC_STATUS__");
+    const status = mark >= 0 ? Number(raw.slice(mark + 13)) : 0;
+    if (r.status === 0 && status > 0 && status < 500) {
+      const text = raw.slice(0, mark).trim();
+      let body;
+      try { body = JSON.parse(text); } catch { body = text; }
+      return { status, body };
+    }
+    last = `curl exit ${r.status}, HTTP ${status}: ${(r.stderr || "").trim().slice(0, 200)}`;
+    await new Promise((ok) => setTimeout(ok, 1000 * attempt));
+  }
+  throw new Error(`${provider} gateway request failed: ${last}`);
 }
-
 // ---------------------------------------------------------------- commands
 
 const commands = {
@@ -198,6 +213,11 @@ const commands = {
     } else {
       return out({ ok: true, skipped: true, reason: "No package.json or requirements.txt" });
     }
+    // Snapshot what install produced (lockfiles, generated files) so diffs show only agent edits.
+    try {
+      fs.appendFileSync(path.join(REPO, ".git", "info", "exclude"), "\nnode_modules/\n");
+      sh("git add -A && git -c user.email=hc@highcastle.dev -c user.name=HighCastle commit -qm installed --allow-empty", { env: process.env });
+    } catch {}
     out({ ok: r.code === 0, ...r });
   },
 
@@ -268,19 +288,35 @@ const commands = {
 
   async llm() {
     const req = readStdin();
+    try { fs.writeFileSync(path.join(STATE, "last-llm.json"), JSON.stringify(req)); } catch {}
     const base = gatewayBase("openrouter");
     if (!base) return out({ ok: false, error: "No OpenRouter connector is available to this Sprite" });
     const url = /\/v1$/.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
     const started = Date.now();
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-title": "HighCastle" }, body: JSON.stringify(req) });
-    const text = await res.text();
-    let body;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = { raw: text.slice(0, 2000) };
-    }
-    out({ ok: res.ok, status: res.status, ms: Date.now() - started, body });
+    // Streamed through curl. The gateway drops connections that stay silent for about a minute,
+    // and a long completion (a whole patched file) can take longer than that to produce.
+    const reqFile = path.join(STATE, "llm-req.json");
+    fs.writeFileSync(reqFile, JSON.stringify({ ...req, stream: true }));
+    let status = 0, body = null, why = "";
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const r = spawnSync("curl", ["-sS", "-N", "--max-time", "240", "--connect-timeout", "15", "-X", "POST", "-H", "content-type: application/json", "-H", "x-title: HighCastle", "--data-binary", `@${reqFile}`, "-w", "\n__HC_STATUS__%{http_code}", url], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+      const raw = r.stdout || "";
+      const mark = raw.lastIndexOf("__HC_STATUS__");
+      status = mark >= 0 ? Number(raw.slice(mark + 13)) : 0;
+      const payload = mark >= 0 ? raw.slice(0, mark) : raw;
+      if (r.status === 0 && status >= 200 && status < 300) {
+        body = assembleStream(payload);
+        if (body) break;
+        why = "stream ended without a message";
+      } else if (status >= 400 && status < 500) {
+        let err; try { err = JSON.parse(payload); } catch { err = { raw: payload.slice(0, 1000) }; }
+        return out({ ok: false, status, ms: Date.now() - started, body: err });
+      } else {
+        why = `curl exit ${r.status}${status ? `, HTTP ${status}` : ""}: ${(r.stderr || "").trim().slice(0, 200)}`;
+      }
+      if (attempt === 3) return out({ ok: false, error: `Model request failed after 3 tries: ${why}` });
+      await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+    }    out({ ok: true, status, ms: Date.now() - started, body });
   },
 
   async gh([method = "GET", p = "/"]) {
@@ -319,9 +355,32 @@ const commands = {
           : await gatewayFetch("github", `/repos/${repo}/contents/${f}`, { method: "DELETE", body: JSON.stringify(payload) });
         if (put.status >= 300) return out({ ok: false, error: `Writing ${f} failed (${put.status})`, body: put.body });
       }
-      const pr = await gatewayFetch("github", `/repos/${repo}/pulls`, { method: "POST", body: JSON.stringify({ title, body, head: branch, base }) });
-      if (pr.status >= 300) return out({ ok: false, error: `Opening the pull request failed (${pr.status})`, body: pr.body });
-      out({ ok: true, url: pr.body.html_url, number: pr.body.number, files });
+      const owner = repo.split("/")[0];
+      const lookup = async () => {
+        for (let i = 0; i < 4; i++) {
+          const found = await gatewayFetch("github", `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`);
+          if (Array.isArray(found.body) && found.body[0]) return found.body[0];
+          await new Promise((ok) => setTimeout(ok, 3000));
+        }
+        return null;
+      };
+      // The gateway has been seen to deliver this POST to GitHub but lose the response.
+      // When that happens, find the pull request instead of failing or opening a second one.
+      let pr;
+      try {
+        pr = await gatewayFetch("github", `/repos/${repo}/pulls`, { method: "POST", body: JSON.stringify({ title, body, head: branch, base }) });
+      } catch (e) {
+        const existing = await lookup();
+        if (!existing) throw e;
+        pr = { status: 201, body: existing };
+      }
+      let prBody = pr.body;
+      if (pr.status === 422) {
+        const existing = await lookup();
+        if (existing) prBody = existing;
+        else return out({ ok: false, error: `Opening the pull request failed (422): ${JSON.stringify(pr.body?.errors ?? pr.body).slice(0, 300)}` });
+      } else if (pr.status >= 300) return out({ ok: false, error: `Opening the pull request failed (${pr.status}): ${JSON.stringify(pr.body?.errors ?? pr.body?.message ?? pr.body).slice(0, 300)}` });
+      out({ ok: true, url: prBody.html_url, number: prBody.number, files });
     } catch (e) {
       out({ ok: false, error: String(e?.message || e) });
     }
@@ -379,14 +438,47 @@ const TOOLS = {
     return `HTTP ${res.status}\n${clip(text, 4000)}`;
   },
   async osv_lookup({ name, version, ecosystem = "npm" }) {
-    const res = await fetch("https://api.osv.dev/v1/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ package: { name, ecosystem }, version }) });
-    const j = await res.json();
+    const r = spawnSync("curl", ["-sS", "--max-time", "30", "-X", "POST", "-H", "content-type: application/json", "-d", JSON.stringify({ package: { name, ecosystem }, version }), "https://api.osv.dev/v1/query"], { encoding: "utf8" });
+    const j = JSON.parse(r.stdout || "{}");
     return (j.vulns || []).slice(0, 8).map((v) => ({ id: v.id, aliases: v.aliases, summary: v.summary, severity: v.database_specific?.severity, published: v.published }));
   },
   pr_files() {
     return fs.readFileSync(path.join(STATE, "pr-files.json"), "utf8");
   },
 };
+
+/** Rebuilds a chat.completion object from OpenAI-style SSE chunks, including tool calls and usage. */
+function assembleStream(text) {
+  let content = "", finish = null, usage = null, model = null, any = false;
+  const calls = [];
+  for (const line of text.split("\n")) {
+    const l = line.trim();
+    if (!l.startsWith("data:")) continue;
+    const data = l.slice(5).trim();
+    if (!data || data === "[DONE]") continue;
+    let j;
+    try { j = JSON.parse(data); } catch { continue; }
+    if (j.error) return { error: j.error };
+    any = true;
+    model ??= j.model;
+    if (j.usage) usage = j.usage;
+    const c = j.choices?.[0];
+    if (!c) continue;
+    if (c.finish_reason) finish = c.finish_reason;
+    const d = c.delta || {};
+    if (typeof d.content === "string") content += d.content;
+    for (const tc of d.tool_calls || []) {
+      const i = tc.index ?? calls.length;
+      calls[i] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
+      if (tc.id) calls[i].id = tc.id;
+      if (tc.function?.name) calls[i].function.name += tc.function.name;
+      if (tc.function?.arguments) calls[i].function.arguments += tc.function.arguments;
+    }
+  }
+  if (!any) return null;
+  const tool_calls = calls.filter(Boolean);
+  return { object: "chat.completion", model, usage, choices: [{ index: 0, finish_reason: finish, message: { role: "assistant", content: content || null, ...(tool_calls.length ? { tool_calls } : {}) } }] };
+}
 
 function readPkg() {
   const p = path.join(REPO, "package.json");

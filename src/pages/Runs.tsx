@@ -68,6 +68,7 @@ export function RunDetail() {
   const { id } = useParams();
   const data = useQuery(api.runs.get, { id: id as Id<"runs"> });
   const decide = useMutation(api.runs.decideHandoff);
+  const retry = useMutation(api.runs.retry);
   const nav = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -145,6 +146,12 @@ export function RunDetail() {
             {live && <li className="tl info"><div className="tl-head"><span className="tl-msg dim"><span className="dot run" /> working…</span></div></li>}
           </ul>
           {run.error && <pre className="code" style={{ borderColor: "var(--crit)" }}>{run.error}</pre>}
+          {(run.state === "failed" || run.state === "timed_out") && (
+            <Key small variant="secondary" onClick={async () => {
+              if (!getKey()) return toast("Enter the operator key in Settings first.");
+              try { nav(`/dashboard/runs/${await retry({ key: getKey(), id: run._id })}`); } catch (e) { toast(errText(e)); }
+            }}>Retry in a fresh Sprite</Key>
+          )}
         </section>
 
         <aside>

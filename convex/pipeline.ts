@@ -56,7 +56,10 @@ async function fail(ctx: ActionCtx, runId: Id<"runs">, e: unknown, timedOut = fa
   console.error("run failed", runId, msg);
   const run = await ctx.runQuery(internal.runs.getInternal, { id: runId });
   await say(ctx, runId, `Run stopped: ${redact(msg).slice(0, 300)}`, { level: "alert", kind: "state" });
-  if (run?.spriteName) {
+  if (run?.spriteName && process.env.HC_KEEP_FAILED === "1") {
+    await say(ctx, runId, `Sprite ${run.spriteName} kept for debugging`, { kind: "sprite", level: "warn" });
+    await ctx.runMutation(internal.runs.patchRun, { id: runId, patch: { spriteState: "kept" } });
+  } else if (run?.spriteName) {
     try {
       await sprites.destroy(run.spriteName);
       await ctx.runMutation(internal.runs.patchRun, { id: runId, patch: { spriteState: "destroyed" } });
@@ -255,7 +258,7 @@ async function firstUserMessage(ctx: ActionCtx, run: Doc<"runs">, agent: AgentId
 }
 
 async function llm(sprite: string, body: Record<string, unknown>) {
-  const r = await rn<{ status: number; body: any }>(sprite, ["llm"], JSON.stringify(body), 180_000);
+  const r = await rn<{ status: number; body: any }>(sprite, ["llm"], JSON.stringify(body), 280_000);
   if (!r.ok) {
     const detail = typeof r.body === "object" ? JSON.stringify(r.body).slice(0, 300) : "";
     throw new Error(`Model call failed${r.error ? `: ${r.error}` : ` (${r.status}) ${detail}`}`);
@@ -431,7 +434,7 @@ async function handleResult(ctx: ActionCtx, runId: Id<"runs">, run: Doc<"runs">,
 
     const branch = `highcastle/fix-${String(runId).slice(-6)}`;
     const body = `Automated fix proposed by HighCastle's Kintsugi.\n\n**Finding:** ${finding?.title ?? "security issue"}\n\n**What changed:** ${summary}\n\nGenerated in an isolated sandbox. A human must review before merging.\n\n<details><summary>Fix guarantee</summary>\n\n${finding?.fixGuarantee ?? ""}\n\n</details>`;
-    const pr = await rn<{ url: string; number: number }>(name, ["openfix"], JSON.stringify({ repo: run.repoFullName, base: run.baseRef ?? "main", branch, title: `fix: ${result.title}`.slice(0, 120), body }));
+    const pr = await rn<{ url: string; number: number }>(name, ["openfix"], JSON.stringify({ repo: run.repoFullName, base: run.headRef ?? run.baseRef ?? "main", branch, title: `fix: ${result.title}`.slice(0, 120), body }));
     if (!pr.ok) throw new Error(pr.error || "Opening the fix pull request failed");
     await say(ctx, runId, `Fix pull request #${pr.number} opened`, { agent, level: "ok", kind: "fix_pr", detail: pr.url });
     await ctx.runMutation(internal.runs.patchRun, { id: runId, patch: { fixPrUrl: pr.url, verdict: "safe", confidence: 80, verdictReason: "Fix pull request opened, awaiting a re-attack." } });

@@ -118,14 +118,14 @@ function unwrapExec(text: string): string {
 
 /** Parses the single JSON object hc-runner prints, ignoring any noise around it. */
 export function runnerJson<T = Record<string, unknown>>(stdout: string): T & { ok: boolean; error?: string } {
-  const lines = stdout.trim().split("\n").reverse();
+  // The shell may print warnings (and exec may add framing) around the runner's single JSON line.
+  const lines = stdout.split(/\r?\n/).reverse();
   for (const l of lines) {
-    const s = l.trim();
-    if (s.startsWith("{") && s.endsWith("}")) {
-      try {
-        return JSON.parse(s);
-      } catch {}
-    }
+    const at = l.indexOf('{"ok"');
+    if (at < 0) continue;
+    try {
+      return JSON.parse(l.slice(at).trim());
+    } catch {}
   }
   return { ok: false, error: `Runner returned no JSON: ${stdout.slice(0, 300)}` } as T & { ok: boolean; error?: string };
 }
